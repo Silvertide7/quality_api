@@ -1,3 +1,11 @@
+1.9.0
+---
+- Quality stars are redone. Every tier now shows whole stars counting up from the lowest tier: crude is one star, standard two, masterwork six. Half stars are gone, and so is the five star limit.
+  - Stars follow the tiers that are loaded, not the level number. A datapack that adds a tier adds a star, a gap between levels adds none, and tiers that share a level show the same stars.
+  - New client config `showEmptyStars` (default off). When on, grey empty stars follow a tier's own stars up to the highest tier, so a fine item shows three coloured stars and three empty ones.
+  - This applies everywhere the tier is shown: item tooltips, quality stack tooltips and the tier on mobs and players.
+  - For resource packs: `textures/font/stars.png` is now 32×16, a filled star in the left 16×16 and an empty star in the right. A pack that repainted the old texture needs updating.
+
 1.8.1
 ---
 - A quality stack of food can be eaten straight from the hand. The best quality is eaten first, or the one chosen by scrolling over the stack.

@@ -36,6 +36,7 @@ import java.util.Set;
 public record Snapshot(
         Map<ResourceLocation, Quality> tiers,
         List<ResourceLocation> idsByLevel,
+        List<Integer> distinctLevels,
         Map<ResourceLocation, Resolved> base,
         Map<Item, Map<ResourceLocation, Resolved>> overrides,
         Map<Item, String> nameSets,
@@ -45,12 +46,22 @@ public record Snapshot(
         Map<ResourceLocation, Trait> traits) {
 
     public static final int UNTINTED = 0xFFFFFFFF;
-    public static final Snapshot EMPTY = new Snapshot(Map.of(), List.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+    public static final Snapshot EMPTY = new Snapshot(Map.of(), List.of(), List.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
 
     private static volatile Snapshot current = EMPTY;
 
     public static Snapshot current() {
         return current;
+    }
+
+    public int starsFor(int level) {
+        int stars = 0;
+        while (stars < distinctLevels.size() && distinctLevels.get(stars) <= level) stars++;
+        return stars;
+    }
+
+    public int starsInTotal() {
+        return distinctLevels.size();
     }
 
     public static void rebuild(RegistryAccess access) {
@@ -68,6 +79,8 @@ public record Snapshot(
                 .map(Map.Entry::getKey)
                 .toList();
 
+        List<Integer> distinctLevels = tiers.values().stream().map(Quality::level).distinct().sorted().toList();
+
         Map<ResourceLocation, Resolved> base = new HashMap<>();
         tiers.forEach((id, quality) -> base.put(id, Resolved.of(id, quality.effects())));
 
@@ -75,7 +88,7 @@ public record Snapshot(
         Map<Item, Map<ResourceLocation, Resolved>> overrides = resolveItemOverrides(items, tiers);
 
         Registry<EntityType<?>> entityTypes = access.registryOrThrow(Registries.ENTITY_TYPE);
-        current = new Snapshot(Map.copyOf(tiers), idsByLevel, Map.copyOf(base), overrides,
+        current = new Snapshot(Map.copyOf(tiers), idsByLevel, distinctLevels, Map.copyOf(base), overrides,
                 resolveNameSets(items, QualityAPI.NAME_SET),
                 resolveNameSets(entityTypes, QualityAPI.ENTITY_NAME_SET),
                 resolveEntityModifiers(entityTypes, tiers),

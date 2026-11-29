@@ -93,8 +93,13 @@ public final class Config {
 
     public static final ModConfigSpec.EnumValue<TooltipStyle> QUALITY_TOOLTIP_STYLE = CLIENT
             .comment("How an item's quality shows in tooltips: BOTH the tier name followed by stars, SYMBOLS the stars alone, or TEXT the name alone.",
-                    "Stars are half a star per level above -2, at most five: crude is half a star, standard one star, masterwork three. Tiers at level -2 or below always show their name.")
+                    "A tier's stars are its place among the loaded tier levels, lowest first: crude is one star, standard two, masterwork six.")
             .defineEnum("qualityTooltipStyle", TooltipStyle.BOTH);
+
+    public static final ModConfigSpec.BooleanValue SHOW_EMPTY_STARS = CLIENT
+            .comment("After a tier's own stars, show a grey empty star for every tier level above it, so the row always counts up to the highest loaded tier.",
+                    "Off shows only the tier's own stars.")
+            .define("showEmptyStars", false);
 
     public static final ModConfigSpec.EnumValue<EntityQualityDisplay> ENTITY_QUALITY_DISPLAY = CLIENT
             .comment("How a mob or player's quality shows, in the qualityTooltipStyle: NAMETAG looking at it shows its name and tier above its head,",

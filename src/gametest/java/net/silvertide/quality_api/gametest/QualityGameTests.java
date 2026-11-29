@@ -117,6 +117,8 @@ public class QualityGameTests {
     private static final int DIAMOND_PICKAXE_MAX_DAMAGE = Items.DIAMOND_PICKAXE.components().getOrDefault(DataComponents.MAX_DAMAGE, 0);
     private static final int FULL_DURABILITY_BAR_WIDTH = 13;
     private static final int HALF_DAMAGED_DURABILITY_BAR_WIDTH = 7;
+    private static final String FILLED_STAR = "\uE000";
+    private static final String EMPTY_STAR = "\uE001";
     private static final int DAMAGE_FAR_BEYOND_REMAINING = 100;
     private static final int OVER_MAX_DAMAGE = 50;
     private static final int PARTIAL_DAMAGE = 1000;
@@ -1074,7 +1076,7 @@ public class QualityGameTests {
         Snapshot loaded = Snapshot.current();
         Map<Item, Map<ResourceLocation, Snapshot.Resolved>> overrides = new HashMap<>(loaded.overrides());
         overrides.put(item, Map.of(tier, Snapshot.Resolved.of(tier, loaded.tiers().get(tier).effects().patchedWith(patch))));
-        installSnapshot(new Snapshot(loaded.tiers(), loaded.idsByLevel(), loaded.base(), Map.copyOf(overrides), loaded.nameSets(), loaded.entityNameSets(), loaded.entityModifiers(), loaded.entityTints(), loaded.traits()));
+        installSnapshot(new Snapshot(loaded.tiers(), loaded.idsByLevel(), loaded.distinctLevels(), loaded.base(), Map.copyOf(overrides), loaded.nameSets(), loaded.entityNameSets(), loaded.entityModifiers(), loaded.entityTints(), loaded.traits()));
         try {
             body.run();
         } finally {
@@ -1085,7 +1087,7 @@ public class QualityGameTests {
     private static Snapshot withEntityAttributes(Snapshot loaded, EntityType<?> type, ResourceLocation tier, List<EntityQualityEffects.EntityAttributeEffect> attributes) {
         Map<EntityType<?>, Map<ResourceLocation, Multimap<Holder<Attribute>, AttributeModifier>>> entityModifiers = new HashMap<>(loaded.entityModifiers());
         entityModifiers.put(type, Map.of(tier, Snapshot.entityModifiersOf(tier, new EntityQualityEffects(Optional.of(attributes), Optional.empty()))));
-        return new Snapshot(loaded.tiers(), loaded.idsByLevel(), loaded.base(), loaded.overrides(), loaded.nameSets(), loaded.entityNameSets(), Map.copyOf(entityModifiers), loaded.entityTints(), loaded.traits());
+        return new Snapshot(loaded.tiers(), loaded.idsByLevel(), loaded.distinctLevels(), loaded.base(), loaded.overrides(), loaded.nameSets(), loaded.entityNameSets(), Map.copyOf(entityModifiers), loaded.entityTints(), loaded.traits());
     }
 
     private static void runCommand(GameTestHelper helper, String command) {
@@ -1180,19 +1182,22 @@ public class QualityGameTests {
     }
 
     @GameTest(template = EMPTY)
-    public static void tooltipStarsFollowTheStyleAndLevel(GameTestHelper helper) {
+    public static void tooltipStarsFollowTheStyleAndTierRank(GameTestHelper helper) {
         Quality masterwork = Qualities.get(QualityAPI.id("masterwork")).orElseThrow();
         Component name = Component.literal("Masterwork");
-        helper.assertTrue(QualityTooltipName.of(name, masterwork, Config.TooltipStyle.BOTH).getString().equals("Masterwork \uE000\uE000\uE000"), "BOTH should show the name then three stars for masterwork");
-        helper.assertTrue(QualityTooltipName.of(name, masterwork, Config.TooltipStyle.TEXT).getString().equals("Masterwork"), "TEXT should show only the name");
-        Component symbols = QualityTooltipName.of(name, masterwork, Config.TooltipStyle.SYMBOLS);
+        String sixFilledStars = FILLED_STAR.repeat(6);
+        helper.assertTrue(QualityTooltipName.of(name, masterwork, Config.TooltipStyle.BOTH, true).getString().equals("Masterwork " + sixFilledStars), "BOTH should show the name then six stars for masterwork");
+        helper.assertTrue(QualityTooltipName.of(name, masterwork, Config.TooltipStyle.TEXT, true).getString().equals("Masterwork"), "TEXT should show only the name");
+        Component symbols = QualityTooltipName.of(name, masterwork, Config.TooltipStyle.SYMBOLS, true);
         Component withCrafter = symbols.copy().append(" - Crafted by Steve");
-        helper.assertTrue(symbols.getString().equals("\uE000\uE000\uE000") && withCrafter.getStyle().getFont().equals(Style.DEFAULT_FONT),
+        helper.assertTrue(symbols.getString().equals(sixFilledStars) && withCrafter.getStyle().getFont().equals(Style.DEFAULT_FONT),
                 "SYMBOLS should show only stars, and text appended after them must stay in the normal font");
-        helper.assertTrue(QualityTooltipName.of(name, tierAtLevel(-1), Config.TooltipStyle.SYMBOLS).getString().equals("\uE001"), "level -1 should be half a star");
-        helper.assertTrue(QualityTooltipName.of(name, tierAtLevel(0), Config.TooltipStyle.SYMBOLS).getString().equals("\uE000"), "level 0 should be one star");
-        helper.assertTrue(QualityTooltipName.of(name, tierAtLevel(-2), Config.TooltipStyle.SYMBOLS).getString().equals("Masterwork"), "a tier with no stars should fall back to its name");
-        helper.assertTrue(QualityTooltipName.of(name, tierAtLevel(Integer.MAX_VALUE), Config.TooltipStyle.SYMBOLS).getString().equals("\uE000".repeat(5)), "very high levels should stop at five stars");
+        helper.assertTrue(QualityTooltipName.of(name, tierAtLevel(-1), Config.TooltipStyle.SYMBOLS, true).getString().equals(FILLED_STAR + EMPTY_STAR.repeat(5)), "the lowest tier should be one filled star and five empty ones");
+        helper.assertTrue(QualityTooltipName.of(name, tierAtLevel(-1), Config.TooltipStyle.SYMBOLS, false).getString().equals(FILLED_STAR), "without empty stars the lowest tier should be one star");
+        helper.assertTrue(QualityTooltipName.of(name, tierAtLevel(1), Config.TooltipStyle.SYMBOLS, true).getString().equals(FILLED_STAR.repeat(3) + EMPTY_STAR.repeat(3)), "the third tier should be three filled stars and three empty ones");
+        helper.assertTrue(QualityTooltipName.of(name, tierAtLevel(1), Config.TooltipStyle.SYMBOLS, false).getString().equals(FILLED_STAR.repeat(3)), "without empty stars the third tier should be three stars");
+        helper.assertTrue(QualityTooltipName.of(name, tierAtLevel(-2), Config.TooltipStyle.SYMBOLS, true).getString().equals("Masterwork"), "a level below every loaded tier has no stars and should fall back to its name");
+        helper.assertTrue(QualityTooltipName.of(name, tierAtLevel(Integer.MAX_VALUE), Config.TooltipStyle.SYMBOLS, true).getString().equals(sixFilledStars), "a level above every loaded tier should fill every star");
         helper.succeed();
     }
 
