@@ -1,3 +1,14 @@
+1.8.1
+---
+- A quality stack of food can be eaten straight from the hand. The best quality is eaten first, or the one chosen by scrolling over the stack.
+  - Each bite is the real food: its quality effects, its own behaviour (chorus fruit teleports, honey clears poison) and its statistics all apply as if it were eaten loose.
+  - A bottle or bowl a food leaves behind goes to the inventory, or to the hand when it was the last one. When only one quality is left, the stack turns back into a normal stack.
+  - AppleSkin's preview shows the values of the food that will be eaten next.
+  - Drinks start at once, as honey bottles do, so a drink from another mod that normally needs an empty hunger bar can be drunk from a quality stack while full.
+  - The sound while chewing or drinking is the generic one. Crops still cannot be planted from a quality stack.
+  - Mods that track eaten food through the item-use events see the quality stack, not the food.
+- Fixed the durability bar ignoring quality. An item whose quality changes its durability showed a bar measured against the unscaled durability, so a crude item's bar ran out early and a masterwork item's bar stayed full for too long. Items from other mods that draw their own bar are unchanged.
+
 1.8.0
 ---
 - Quality now carries through cooking and smelting. The furnace, smoker, blast furnace and campfire pass the quality of what went in to what comes out, and with Farmer's Delight installed so do the cooking pot, stove, skillet and cutting board.

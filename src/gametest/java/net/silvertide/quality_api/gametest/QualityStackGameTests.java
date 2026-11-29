@@ -17,6 +17,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.SlotAccess;
@@ -27,6 +28,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.CommonHooks;
@@ -65,6 +67,8 @@ public class QualityStackGameTests {
     private static final int PRIMARY_BUTTON = 0;
     private static final int SECONDARY_BUTTON = 1;
     private static final GameProfile CLICKING_PLAYER_PROFILE = new GameProfile(UUID.fromString("5f0c2a7e-3b1d-4c55-9a43-2b8f6e0d1c11"), "quality-stack-clicks");
+    private static final int CARROT_NUTRITION = Items.CARROT.components().get(DataComponents.FOOD).nutrition();
+    private static final int FULL_HUNGER = 20;
     private static final int CARROT_CAPACITY = 64 * QualityStackContents.CAPACITY_IN_STACKS;
 
     @GameTest(template = EMPTY)
@@ -470,6 +474,92 @@ public class QualityStackGameTests {
             helper.assertTrue(isCarrots(player.getInventory().getItem(FIRST_INVENTORY_SLOT), FINE, 10) && looseCarrots(player) == 15, "with the option off, pickups should not make quality stacks");
         } finally {
             Config.CREATE_QUALITY_STACKS_ON_PICKUP.set(configuredCreateOnPickup);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void eatingAQualityStackEatsTheBestTierFirstAndCollapsesWhenOneTierIsLeft(GameTestHelper helper) {
+        ServerPlayer player = clickingPlayer(helper);
+        ItemStack qualityStack = QualityStacks.poolIntoNewQualityStack(carrots(FINE, 2), carrots(MASTERWORK, 2));
+        helper.assertTrue(qualityStack.getFoodProperties(player) != null && qualityStack.getUseAnimation() == UseAnim.EAT, "a quality stack of carrots should be edible");
+        player.getFoodData().setFoodLevel(0);
+        ItemStack afterFirstCarrot = qualityStack.finishUsingItem(helper.getLevel(), player);
+        helper.assertTrue(player.getFoodData().getFoodLevel() == CARROT_NUTRITION, "one carrot should have fed the player, hunger is " + player.getFoodData().getFoodLevel());
+        helper.assertTrue(afterFirstCarrot == qualityStack && counts(qualityStack).equals(List.of(new QualityStackContents.Entry(Optional.of(FINE), 2), new QualityStackContents.Entry(Optional.of(MASTERWORK), 1))),
+                "the first carrot eaten should be a masterwork one, left " + counts(qualityStack));
+        ItemStack afterSecondCarrot = qualityStack.finishUsingItem(helper.getLevel(), player);
+        helper.assertTrue(isCarrots(afterSecondCarrot, FINE, 2) && qualityStack.isEmpty(), "with only fine carrots left the quality stack should collapse to them, got " + afterSecondCarrot);
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void eatingAQualityStackInCreativeConsumesNothing(GameTestHelper helper) {
+        ServerPlayer player = clickingPlayer(helper);
+        ItemStack qualityStack = QualityStacks.poolIntoNewQualityStack(carrots(FINE, 2), carrots(MASTERWORK, 2));
+        player.getFoodData().setFoodLevel(0);
+        player.getAbilities().instabuild = true;
+        try {
+            helper.assertTrue(qualityStack.finishUsingItem(helper.getLevel(), player) == qualityStack && total(qualityStack) == 4, "creative eating should leave all four carrots");
+            helper.assertTrue(player.getFoodData().getFoodLevel() == CARROT_NUTRITION, "creative eating should still feed the player");
+        } finally {
+            player.getAbilities().instabuild = false;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void drinkingFromAQualityStackGivesTheEmptyBottleBack(GameTestHelper helper) {
+        ServerPlayer player = clickingPlayer(helper);
+        ItemStack qualityStack = QualityStacks.poolIntoNewQualityStack(stack(Items.HONEY_BOTTLE, FINE, 2), stack(Items.HONEY_BOTTLE, MASTERWORK, 2));
+        helper.assertTrue(qualityStack.getUseAnimation() == UseAnim.DRINK && qualityStack.getUseDuration(player) == new ItemStack(Items.HONEY_BOTTLE).getUseDuration(player),
+                "honey bottles should be drunk, not eaten, and take as long as a loose one");
+        ItemStack afterFirstBottle = qualityStack.finishUsingItem(helper.getLevel(), player);
+        helper.assertTrue(afterFirstBottle == qualityStack && total(qualityStack) == 3, "one honey bottle should be drunk, left " + total(qualityStack));
+        helper.assertTrue(player.getInventory().countItem(Items.GLASS_BOTTLE) == 1, "the empty bottle should go to the inventory");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void eatingAQualityStackEatsTheSelectedTierFirst(GameTestHelper helper) {
+        ItemStack qualityStack = QualityStacks.poolIntoNewQualityStack(carrots(FINE, 2), carrots(MASTERWORK, 2));
+        QualityStacks.select(qualityStack, Optional.of(FINE));
+        qualityStack.finishUsingItem(helper.getLevel(), clickingPlayer(helper));
+        helper.assertTrue(counts(qualityStack).equals(List.of(new QualityStackContents.Entry(Optional.of(FINE), 1), new QualityStackContents.Entry(Optional.of(MASTERWORK), 2))),
+                "the selected fine carrot should be eaten before the masterwork ones, left " + counts(qualityStack));
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void drinkingTheLastBottleOfAQualityStackLeavesTheEmptyBottleInTheHand(GameTestHelper helper) {
+        ServerPlayer player = clickingPlayer(helper);
+        ItemStack qualityStack = QualityStacks.poolIntoNewQualityStack(stack(Items.HONEY_BOTTLE, FINE, 1), stack(Items.HONEY_BOTTLE, MASTERWORK, 1));
+        QualityStacks.extractNext(qualityStack, 1);
+        ItemStack afterLastBottle = qualityStack.finishUsingItem(helper.getLevel(), player);
+        helper.assertTrue(afterLastBottle.is(Items.GLASS_BOTTLE) && qualityStack.isEmpty(), "the last honey bottle should leave a glass bottle for the hand, got " + afterLastBottle);
+        helper.assertTrue(player.getInventory().countItem(Items.GLASS_BOTTLE) == 0, "the bottle for the hand should not also go to the inventory");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void aFullPlayerCannotStartEatingAQualityStackButCanStartDrinkingOne(GameTestHelper helper) {
+        ServerPlayer player = clickingPlayer(helper);
+        player.getFoodData().setFoodLevel(FULL_HUNGER);
+        try {
+            player.setItemInHand(InteractionHand.MAIN_HAND, QualityStacks.poolIntoNewQualityStack(carrots(FINE, 2), carrots(MASTERWORK, 2)));
+            player.getMainHandItem().use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
+            helper.assertFalse(player.isUsingItem(), "a full player should not start eating carrots from a quality stack");
+            player.setItemInHand(InteractionHand.MAIN_HAND, QualityStacks.poolIntoNewQualityStack(stack(Items.HONEY_BOTTLE, FINE, 2), stack(Items.HONEY_BOTTLE, MASTERWORK, 2)));
+            player.getMainHandItem().use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
+            helper.assertTrue(player.isUsingItem(), "a full player should start drinking honey from a quality stack, as with a loose bottle");
+            player.setItemInHand(InteractionHand.MAIN_HAND, QualityStacks.poolIntoNewQualityStack(stack(Items.ENDER_PEARL, FINE, 2), stack(Items.ENDER_PEARL, MASTERWORK, 2)));
+            player.stopUsingItem();
+            ItemStack pearls = player.getMainHandItem();
+            pearls.use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
+            helper.assertTrue(!player.isUsingItem() && pearls.getUseDuration(player) == 0 && pearls.getUseAnimation() == UseAnim.NONE && total(pearls) == 4, "a quality stack of something that is not food should stay unusable");
+        } finally {
+            player.stopUsingItem();
+            player.getInventory().clearContent();
         }
         helper.succeed();
     }

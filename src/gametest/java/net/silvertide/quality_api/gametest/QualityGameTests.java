@@ -115,6 +115,8 @@ public class QualityGameTests {
     private static final ResourceLocation EXQUISITE = QualityAPI.id("exquisite");
     private static final ResourceLocation MASTERWORK = QualityAPI.id("masterwork");
     private static final int DIAMOND_PICKAXE_MAX_DAMAGE = Items.DIAMOND_PICKAXE.components().getOrDefault(DataComponents.MAX_DAMAGE, 0);
+    private static final int FULL_DURABILITY_BAR_WIDTH = 13;
+    private static final int HALF_DAMAGED_DURABILITY_BAR_WIDTH = 7;
     private static final int DAMAGE_FAR_BEYOND_REMAINING = 100;
     private static final int OVER_MAX_DAMAGE = 50;
     private static final int PARTIAL_DAMAGE = 1000;
@@ -131,6 +133,31 @@ public class QualityGameTests {
         ItemStack arrow = new ItemStack(Items.ARROW, 16);
         helper.assertTrue(Qualities.apply(arrow, MASTERWORK), "apply to arrow failed");
         helper.assertTrue(!arrow.isDamageableItem() && arrow.getMaxDamage() == 0, "arrow became damageable");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void durabilityBarFollowsQualityScaledMaxDamage(GameTestHelper helper) {
+        ItemStack crude = new ItemStack(Items.DIAMOND_PICKAXE);
+        Qualities.apply(crude, CRUDE);
+        crude.setDamageValue(crude.getMaxDamage());
+        helper.assertTrue(crude.getBarWidth() == 0, "crude bar at max damage was " + crude.getBarWidth());
+
+        ItemStack masterwork = new ItemStack(Items.DIAMOND_PICKAXE);
+        Qualities.apply(masterwork, MASTERWORK);
+        helper.assertTrue(masterwork.getBarWidth() == FULL_DURABILITY_BAR_WIDTH, "undamaged masterwork bar was " + masterwork.getBarWidth());
+        masterwork.setDamageValue(masterwork.getMaxDamage() / 2);
+        helper.assertTrue(masterwork.getBarWidth() == HALF_DAMAGED_DURABILITY_BAR_WIDTH, "half damaged masterwork bar was " + masterwork.getBarWidth());
+        masterwork.setDamageValue(masterwork.getMaxDamage());
+        helper.assertTrue(masterwork.getBarWidth() == 0, "masterwork bar at max damage was " + masterwork.getBarWidth());
+        helper.assertTrue(masterwork.getBarColor() == crude.getBarColor(), "bar colour at max damage should not depend on the tier");
+
+        ItemStack plain = new ItemStack(Items.DIAMOND_PICKAXE);
+        helper.assertTrue(plain.getBarWidth() == FULL_DURABILITY_BAR_WIDTH, "undamaged plain bar was " + plain.getBarWidth());
+        plain.setDamageValue(DIAMOND_PICKAXE_MAX_DAMAGE / 2);
+        helper.assertTrue(plain.getBarWidth() == HALF_DAMAGED_DURABILITY_BAR_WIDTH, "half damaged plain bar was " + plain.getBarWidth());
+        plain.setDamageValue(DIAMOND_PICKAXE_MAX_DAMAGE);
+        helper.assertTrue(plain.getBarWidth() == 0, "plain bar at max damage was " + plain.getBarWidth());
         helper.succeed();
     }
 
@@ -948,6 +975,29 @@ public class QualityGameTests {
             helper.assertTrue(eaten.size() == 1 && MASTERWORK.equals(eaten.getFirst().getQuality())
                     && eaten.getFirst().getOriginal().nutrition() == 8 && eaten.getFirst().getApplied().nutrition() == 11
                     && eaten.getFirst().getFood().is(Items.COOKED_BEEF), "expected one QualityFoodEatenEvent with original and applied values");
+        });
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void eatingFromAQualityStackScalesTheFoodOnce(GameTestHelper helper) {
+        QualityEffects patch = foodPatch(Optional.of(1.4F), Optional.empty(), Optional.empty(), Optional.empty());
+        withItemOverride(Items.COOKED_BEEF, MASTERWORK, patch, () -> {
+            ServerPlayer player = mockServerPlayer(helper);
+            player.getFoodData().setFoodLevel(0);
+            ItemStack fineBeef = withQuality(Items.COOKED_BEEF, FINE);
+            ItemStack qualityStack = QualityStacks.poolIntoNewQualityStack(fineBeef, withQuality(Items.COOKED_BEEF, MASTERWORK));
+            helper.assertTrue(qualityStack.getFoodProperties(player).nutrition() == 11, "the quality stack should report the masterwork beef's hunger");
+            List<QualityFoodEatenEvent> eaten = new ArrayList<>();
+            Consumer<QualityFoodEatenEvent> recordEaten = event -> eaten.add(event);
+            NeoForge.EVENT_BUS.addListener(recordEaten);
+            try {
+                qualityStack.finishUsingItem(helper.getLevel(), player);
+            } finally {
+                NeoForge.EVENT_BUS.unregister(recordEaten);
+            }
+            helper.assertTrue(player.getFoodData().getFoodLevel() == 11, "masterwork beef from a quality stack should restore 11 hunger, restored " + player.getFoodData().getFoodLevel());
+            helper.assertTrue(eaten.size() == 1 && MASTERWORK.equals(eaten.getFirst().getQuality()) && eaten.getFirst().getFood().is(Items.COOKED_BEEF), "expected one QualityFoodEatenEvent for the masterwork beef");
         });
         helper.succeed();
     }

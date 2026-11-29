@@ -9,6 +9,7 @@
     "CampfireBlockEntityMixin",
     "CraftingMenuMixin",
     "FurnaceResultSlotMixin",
+    "ItemMixin",
     "ItemStackMixin",
     "LivingEntityMixin",
     "PlayerMixin",
